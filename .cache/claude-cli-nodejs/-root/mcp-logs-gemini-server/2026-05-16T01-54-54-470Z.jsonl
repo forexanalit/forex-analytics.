@@ -1,4 +1,0 @@
-{"debug":"Starting connection with timeout of 30000ms","timestamp":"2026-05-16T01:54:55.608Z","sessionId":"f094f6c5-a160-4f89-bfea-fb8363532ada","cwd":"/root"}
-{"debug":"Connection timeout triggered after 30029ms (limit: 30000ms)","timestamp":"2026-05-16T01:55:25.636Z","sessionId":"f094f6c5-a160-4f89-bfea-fb8363532ada","cwd":"/root"}
-{"debug":"Connection failed after 30033ms: MCP server \"gemini-server\" connection timed out after 30000ms","timestamp":"2026-05-16T01:55:25.641Z","sessionId":"f094f6c5-a160-4f89-bfea-fb8363532ada","cwd":"/root"}
-{"error":"Connection failed: MCP server \"gemini-server\" connection timed out after 30000ms","timestamp":"2026-05-16T01:55:25.642Z","sessionId":"f094f6c5-a160-4f89-bfea-fb8363532ada","cwd":"/root"}
