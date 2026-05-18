@@ -22,6 +22,7 @@ import subprocess
 import sys
 import time
 import traceback
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
 import requests
@@ -32,11 +33,12 @@ from strategy_engine import evaluate_strategy
 
 # ─── Config ────────────────────────────────────────────────────────────────
 
-LOOP_SECONDS = 600                  # 10 minutes (temporário p/ estabilizar 429)
+LOOP_SECONDS = 300                  # 5 minutos (cabe com brains em paralelo)
 PAUSE_FLAG = "/root/PAUSE_FLAG"
 PAUSE_SLEEP_SECONDS = 60
 COOLDOWN_MIN = 30                   # min. minutes between same-direction signals
-CONFIDENCE_THRESHOLD = 70           # avg confidence required for a valid signal
+CONFIDENCE_THRESHOLD = 75           # avg conf min (era 70)
+INDIVIDUAL_CONF_MIN  = 75           # cada brain concordante precisa atingir isso
 DB_PATH = os.environ.get("SIGNAL_BOT_DB", "signals.db")
 HTTP_TIMEOUT = 20
 CLI_TIMEOUT = 120                   # seconds for codex / gemini calls
@@ -44,11 +46,11 @@ TV_CALL_DELAY = 3                   # seconds between TradingView get_analysis c
 TV_BACKOFF_SECONDS = 60             # seconds to wait after a 429 before retrying
 TV_BACKOFF_MAX_ATTEMPTS = 3         # total attempts on 429
 
-# Estratégia Pine SMC+SQZ: gate determinístico para US100 antes de gastar
-# chamadas dos cérebros. score mínimo replica o limiar do Pine original.
-PINE_GATED_ASSETS = {"US100"}
-PINE_SCORE_MIN   = 65
-PINE_MIN_AGREE   = 2                # nº de cérebros que devem concordar com a direção Pine
+# Estratégia Pine SMC+SQZ: agora gate para TODOS os ativos. Per-asset
+# score_min vem do strategy_engine.ASSET_SCORE_MIN (US100=75, US500/US30=72).
+PINE_GATED_ASSETS = {"US100", "US500", "US30"}
+PINE_SCORE_MIN   = 72                 # piso global (US500/US30); US100 usa 75 via ASSET_SCORE_MIN
+PINE_MIN_AGREE   = 2                  # nº de cérebros que devem concordar com a direção Pine
 
 TELEGRAM_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "")
 TELEGRAM_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "")
@@ -467,23 +469,70 @@ def read_sentiment() -> dict | None:
         return None
 
 
-def sentiment_warning(sentiment: dict | None, direction: str) -> str | None:
-    """Retorna texto de aviso quando o sentimento contradiz o sinal.
+def sentiment_blocks(sentiment: dict | None, direction: str) -> tuple[bool, str | None]:
+    """Veto por sentimento. Retorna (bloqueia, motivo).
 
-    NÃO bloqueia o sinal — apenas alerta o trader.
+    Se sentimento contra-direção for forte (|score| >= 60), bloqueia o sinal.
+    Sem sentimento ou neutro → passa.
     """
     if not sentiment:
-        return None
+        return False, None
     score = sentiment.get("score")
     if not isinstance(score, (int, float)):
-        return None
+        return False, None
     if direction == "COMPRA" and score <= SENTIMENT_BEARISH_THRESHOLD:
-        return (f"⚠️ Sentimento bearish forte ({int(score)}) — "
-                "cautela em COMPRA")
+        return True, f"Sentimento bearish forte ({int(score)}) bloqueou COMPRA"
     if direction == "VENDA" and score >= SENTIMENT_BULLISH_THRESHOLD:
-        return (f"⚠️ Sentimento bullish forte (+{int(score)}) — "
-                "cautela em VENDA")
-    return None
+        return True, f"Sentimento bullish forte (+{int(score)}) bloqueou VENDA"
+    return False, None
+
+
+# ─── News blackout (lido de economic_events.json) ─────────────────────────
+
+EVENTS_FILE = "/root/economic_events.json"
+NEWS_BLACKOUT_MIN_BEFORE = 15        # min antes do evento → blackout começa
+NEWS_BLACKOUT_MIN_AFTER  = 15        # min depois do evento → blackout termina
+
+
+def news_blackout_active(now_utc: datetime | None = None) -> tuple[bool, str | None]:
+    """Lê economic_events.json e retorna (em_blackout, nome_do_evento).
+
+    Eventos high-impact USD próximos (±15 min) bloqueiam novos sinais.
+    Falha-aberto (passa) se o arquivo estiver ausente/inválido — o
+    news_monitor pode estar fora do ar e não queremos parar tudo.
+    """
+    if not os.path.exists(EVENTS_FILE):
+        return False, None
+    try:
+        with open(EVENTS_FILE, "r") as fp:
+            data = json.load(fp)
+    except (OSError, json.JSONDecodeError) as e:
+        debug(f"economic_events.json ilegível: {e}")
+        return False, None
+    events = data.get("events") if isinstance(data, dict) else None
+    if not isinstance(events, list):
+        return False, None
+    now = now_utc or datetime.now(timezone.utc)
+    for ev in events:
+        if not isinstance(ev, dict):
+            continue
+        if str(ev.get("impact", "")).lower() != "high":
+            continue
+        if str(ev.get("country", "")).upper() not in ("USD", "US"):
+            continue
+        ts_raw = ev.get("datetime_utc")
+        if not isinstance(ts_raw, str):
+            continue
+        try:
+            ts = datetime.fromisoformat(ts_raw.replace("Z", "+00:00"))
+        except ValueError:
+            continue
+        if ts.tzinfo is None:
+            ts = ts.replace(tzinfo=timezone.utc)
+        delta = (ts - now).total_seconds() / 60.0
+        if -NEWS_BLACKOUT_MIN_AFTER <= delta <= NEWS_BLACKOUT_MIN_BEFORE:
+            return True, str(ev.get("name", "evento desconhecido"))
+    return False, None
 
 
 def inline_keyboard_for_signal(signal_id: int) -> dict:
@@ -538,6 +587,13 @@ def format_message(sig: dict) -> str:
 def process_asset(asset: dict, conn: sqlite3.Connection) -> None:
     name = asset["name"]
     info(f"┌─ {name}: iniciando análise")
+
+    # ── News blackout: gate global antes de qualquer trabalho caro.
+    blackout, ev_name = news_blackout_active()
+    if blackout:
+        info(f"└─ {name}: news blackout ativo ({ev_name}) — ciclo pulado")
+        return
+
     src, analyses = fetch_asset(asset)
     if not analyses:
         return
@@ -560,49 +616,48 @@ def process_asset(asset: dict, conn: sqlite3.Connection) -> None:
         info(f"└─ {name}: ambas direções em cooldown — ciclo pulado")
         return
 
-    # ── Pine gate (apenas ativos cobertos pela estratégia) ────────────────
+    # ── Pine gate: agora obrigatório p/ todos os ativos (fail-closed). ───
     pine = None
     pine_direction: str | None = None
     if name in PINE_GATED_ASSETS:
         try:
-            pine = evaluate_strategy(src["symbol"], src["exchange"], src["screener"])
+            pine = evaluate_strategy(src["symbol"], src["exchange"], src["screener"],
+                                     asset_name=name)
         except Exception as e:
             err(f"{name}: estratégia Pine falhou: {e}")
             pine = None
-        if pine and not pine.get("error"):
-            sig_pine   = pine.get("signal", "NEUTRO")
-            score_pine = int(pine.get("score", 0) or 0)
-            debug(
-                f"{name}: Pine → {sig_pine} score {score_pine}/100  "
-                f"({'; '.join(pine.get('reasons', [])[:3]) or 'sem razões'})"
-            )
-            if sig_pine == "NEUTRO" or score_pine < PINE_SCORE_MIN:
-                info(
-                    f"└─ {name}: Pine bloqueou ciclo "
-                    f"(signal={sig_pine}, score={score_pine}) — cérebros não acionados"
-                )
-                return
-            if sig_pine in in_cooldown_dirs:
-                info(f"└─ {name}: Pine={sig_pine} mas direção em cooldown")
-                return
-            pine_direction = sig_pine
-        else:
-            # Falha de dados (yfinance off, candles vazios, exceção). Fail-open:
-            # cai no fluxo legado de 3 cérebros para não silenciar US100.
+        if not pine or pine.get("error"):
             reason = "; ".join((pine or {}).get("reasons", [])[:2]) or "sem retorno"
-            warn(f"{name}: Pine indisponível ({reason}); usando fluxo legado")
-            pine = None
+            info(f"└─ {name}: Pine indisponível ({reason}) — ciclo pulado (fail-closed)")
+            return
+        sig_pine   = pine.get("signal", "NEUTRO")
+        score_pine = int(pine.get("score", 0) or 0)
+        debug(
+            f"{name}: Pine → {sig_pine} score {score_pine}/100  "
+            f"({'; '.join(pine.get('reasons', [])[:3]) or 'sem razões'})"
+        )
+        if sig_pine == "NEUTRO" or score_pine < PINE_SCORE_MIN:
+            info(
+                f"└─ {name}: Pine bloqueou ciclo "
+                f"(signal={sig_pine}, score={score_pine}) — cérebros não acionados"
+            )
+            return
+        if sig_pine in in_cooldown_dirs:
+            info(f"└─ {name}: Pine={sig_pine} mas direção em cooldown")
+            return
+        pine_direction = sig_pine
 
-    debug(f"{name}: solicitando voto Claude")
-    v_claude = vote_claude(analyses)
+    # ── Brains em paralelo (Codex e Gemini gastam ~120s cada via CLI). ───
+    debug(f"{name}: solicitando 3 cérebros em paralelo (timeout {CLI_TIMEOUT}s/brain)")
+    with ThreadPoolExecutor(max_workers=3) as ex:
+        fut_claude = ex.submit(vote_claude, analyses)
+        fut_codex  = ex.submit(vote_codex, report)
+        fut_gemini = ex.submit(vote_gemini, report)
+        v_claude = fut_claude.result()
+        v_codex  = fut_codex.result()
+        v_gemini = fut_gemini.result()
     debug(f"{name}: Claude → {v_claude['vote']} ({v_claude['confidence']}%)")
-
-    debug(f"{name}: solicitando voto Codex (pode levar até {CLI_TIMEOUT}s)")
-    v_codex = vote_codex(report)
-    debug(f"{name}: Codex → {v_codex['vote']} ({v_codex['confidence']}%)")
-
-    debug(f"{name}: solicitando voto Gemini (pode levar até {CLI_TIMEOUT}s)")
-    v_gemini = vote_gemini(report)
+    debug(f"{name}: Codex  → {v_codex['vote']} ({v_codex['confidence']}%)")
     debug(f"{name}: Gemini → {v_gemini['vote']} ({v_gemini['confidence']}%)")
 
     votes = {"claude": v_claude, "codex": v_codex, "gemini": v_gemini}
@@ -619,13 +674,30 @@ def process_asset(asset: dict, conn: sqlite3.Connection) -> None:
             return
         direction = pine_direction
     else:
-        # Caminho legado: consenso puro dos cérebros.
+        # Caminho legado (sem Pine — ex: ativos fora de PINE_GATED_ASSETS).
         direction, avg_conf = consensus(votes)
         if not direction:
             info(f"└─ {name}: sem consenso (votos {[v['vote'] for v in votes.values()]})")
             return
     if avg_conf < CONFIDENCE_THRESHOLD:
         info(f"└─ {name}: {direction} mas confiança {avg_conf:.0f}% < {CONFIDENCE_THRESHOLD}%")
+        return
+
+    # ── Cada brain concordante precisa atingir INDIVIDUAL_CONF_MIN.
+    # Evita cenário "1 brain a 100% + 1 brain a 50% = avg 75%" passar.
+    agreeing_confs = [v["confidence"] for v in votes.values() if v["vote"] == direction]
+    if agreeing_confs and min(agreeing_confs) < INDIVIDUAL_CONF_MIN:
+        info(
+            f"└─ {name}: {direction} mas brain mais fraco com "
+            f"{min(agreeing_confs)}% < {INDIVIDUAL_CONF_MIN}%"
+        )
+        return
+
+    # ── Sentimento como veto (não mais aviso).
+    sentiment = read_sentiment()
+    blocked, block_reason = sentiment_blocks(sentiment, direction)
+    if blocked:
+        info(f"└─ {name}: sinal vetado — {block_reason}")
         return
 
     prev = last_signal_ts(conn, name, direction)
@@ -653,10 +725,6 @@ def process_asset(asset: dict, conn: sqlite3.Connection) -> None:
     rationale = " | ".join(
         f"{k}: {v['rationale']}" for k, v in votes.items() if v["vote"] == direction
     )[:400]
-    sentiment = read_sentiment()
-    warning = sentiment_warning(sentiment, direction)
-    if warning:
-        warn(f"{name}: {warning}")
     sig = {
         "timestamp": datetime.now().replace(microsecond=0).isoformat(),
         "asset": name,
@@ -669,7 +737,7 @@ def process_asset(asset: dict, conn: sqlite3.Connection) -> None:
         "rationale": rationale,
         "raw_report": report,
         "pine": pine,
-        "sentiment_warning": warning,
+        "sentiment_warning": None,
     }
     signal(f"└─ {name}: {direction} @ {entry:.2f}  stop {stop:.2f}  TP1 {tp1:.2f}  TP2 {tp2:.2f}  conf {avg_conf:.0f}%")
     # Persistir ANTES de enviar Telegram para que o id exista e possa ser

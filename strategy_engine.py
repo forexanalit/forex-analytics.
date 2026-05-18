@@ -51,17 +51,38 @@ MACD_SLOW      = 26
 MACD_SIGNAL    = 9
 ATR_LEN        = 14
 VOL_MA_LEN     = 20
-SCORE_MIN      = 65          # caller threshold (Pine usa o mesmo)
-ATR_STOP_MULT  = 1.5
+SCORE_MIN      = 75          # mais restritivo (era 65) p/ filtrar setups fracos
 TP1_RR         = 1.0
 TP2_RR         = 2.0
 LOOKBACK_BARS  = 240         # >= max(EMA_SLOW, MACD_SLOW) + folga
+LOOKBACK_M15   = 240         # M15 também precisa cobrir EMA120
 
-# NY session window in UTC (9:30 → 16:00 ET ≈ 13:30 → 20:00 UTC during DST).
-# Pine usa filtro de sessão para evitar pré/pós-market — replicamos com janela
-# UTC simples. Margem de 15 min de cada lado por segurança.
-SESSION_START_UTC = dtime(13, 45)
-SESSION_END_UTC   = dtime(19, 45)
+# ATR adaptativo: multiplicador varia com regime de volatilidade
+# (ATR atual vs média do ATR nas últimas 50 barras).
+ATR_REGIME_LOOKBACK = 50
+ATR_MULT_LOW    = 1.2        # vol baixa → stop menor
+ATR_MULT_NORMAL = 1.5        # default (era fixo)
+ATR_MULT_HIGH   = 2.0        # vol alta → stop maior p/ não morrer em wick
+
+# Sessão NY por ativo. Nasdaq concentra liquidez 13:30–16:00 UTC; SP/Dow
+# rodam bem até ~17:30 UTC. Os horários abaixo são os defaults; chamada de
+# evaluate_strategy aceita override via parâmetro.
+SESSION_WINDOWS = {
+    "US100":   (dtime(13, 45), dtime(16, 0)),
+    "NAS100":  (dtime(13, 45), dtime(16, 0)),
+    "US500":   (dtime(13, 45), dtime(17, 30)),
+    "SPX500":  (dtime(13, 45), dtime(17, 30)),
+    "US30":    (dtime(13, 45), dtime(17, 30)),
+    "DEFAULT": (dtime(13, 45), dtime(17, 30)),
+}
+
+# Per-asset score minimums. US100 mais ruidoso → exige score maior;
+# US500/US30 mais lentos, aceitam um pouco menos.
+ASSET_SCORE_MIN = {
+    "US100": 75,
+    "US500": 72,
+    "US30":  72,
+}
 
 # yfinance maps for cfd / index tickers that signal_bot uses.
 _YF_MAP = {
@@ -88,6 +109,10 @@ class StrategyResult:
     tp1:   Optional[float] = None
     tp2:   Optional[float] = None
     reasons: list[str] = field(default_factory=list)
+    # Contexto adicional persistido p/ analytics post-hoc.
+    m15_trend:  Optional[str] = None   # "UP" / "DOWN" / "FLAT" / None
+    vol_regime: Optional[str] = None   # "LOW" / "NORMAL" / "HIGH"
+    atr_pct:    Optional[float] = None # ATR / preço (× 100 ≈ pct)
     # True quando não foi possível AVALIAR (dados indisponíveis, exceção, etc.)
     # — o caller pode optar por fluxo de fallback. Distinto de signal=NEUTRO
     # que significa "avaliei e nada justifica trade".
@@ -102,6 +127,9 @@ class StrategyResult:
             "tp1":    self.tp1,
             "tp2":    self.tp2,
             "reasons": list(self.reasons),
+            "m15_trend":  self.m15_trend,
+            "vol_regime": self.vol_regime,
+            "atr_pct":    self.atr_pct,
             "error":   bool(self.error),
         }
 
@@ -181,25 +209,26 @@ def _yf_ticker(symbol: str) -> str:
     return _YF_MAP.get(symbol.upper(), symbol)
 
 
-def _fetch_candles(symbol: str, lookback: int = LOOKBACK_BARS) -> Optional[pd.DataFrame]:
-    """Pull last ``lookback`` M5 candles from yfinance.
+def _fetch_candles(symbol: str, lookback: int = LOOKBACK_BARS,
+                   interval: str = "5m", period: str = "5d") -> Optional[pd.DataFrame]:
+    """Pull last ``lookback`` candles from yfinance no intervalo escolhido.
 
     Returns None on failure. Frame is UTC-indexed with capitalized OHLCV cols.
+    M15 usa interval="15m", period="20d".
     """
     if yf is None:
         return None
     ticker = _yf_ticker(symbol)
-    # yfinance permite até 60d em 5m. 5d cobre ~390 candles regulares — folga.
     try:
         df = yf.download(
-            ticker, period="5d", interval="5m",
+            ticker, period=period, interval=interval,
             progress=False, auto_adjust=False, prepost=False, threads=False,
             timeout=20,
         )
     except TypeError:
         # versões antigas não aceitam timeout
         df = yf.download(
-            ticker, period="5d", interval="5m",
+            ticker, period=period, interval=interval,
             progress=False, auto_adjust=False, prepost=False, threads=False,
         )
     except Exception:
@@ -218,23 +247,73 @@ def _fetch_candles(symbol: str, lookback: int = LOOKBACK_BARS) -> Optional[pd.Da
     else:
         df.index = df.index.tz_convert("UTC")
     # Descarta o candle em formação para evitar repaint: o último bar só vale
-    # se o seu bucket de 5min já terminou (i.e. now >= bar_close).
+    # se o seu bucket já terminou (i.e. now >= bar_close).
     if len(df):
         now = pd.Timestamp.now(tz="UTC")
         last_open = df.index[-1]
-        if now < last_open + pd.Timedelta(minutes=5):
+        bar_minutes = 15 if interval == "15m" else 5
+        if now < last_open + pd.Timedelta(minutes=bar_minutes):
             df = df.iloc[:-1]
     return df.tail(lookback)
 
 
+def _m15_trend(symbol: str) -> Optional[str]:
+    """Tendência M15 via EMA35/EMA120 sobre o último candle fechado.
+
+    Retorna "UP" / "DOWN" / "FLAT" ou None se dados indisponíveis. Usado
+    como confluência ANTES de validar o setup M5.
+    """
+    df = _fetch_candles(symbol, lookback=LOOKBACK_M15, interval="15m", period="20d")
+    if df is None or len(df) < EMA_SLOW + 5:
+        return None
+    close = df["Close"]
+    ema_f = _ema(close, EMA_FAST)
+    ema_s = _ema(close, EMA_SLOW)
+    try:
+        f = float(ema_f.iloc[-1]); s = float(ema_s.iloc[-1])
+    except (TypeError, ValueError, IndexError):
+        return None
+    if not (np.isfinite(f) and np.isfinite(s)):
+        return None
+    # FLAT: distância < 0.1% — evita conflu falsa em tendência indefinida.
+    px = float(close.iloc[-1])
+    if px <= 0:
+        return None
+    rel = abs(f - s) / px
+    if rel < 0.001:
+        return "FLAT"
+    return "UP" if f > s else "DOWN"
+
+
 # ─── Strategy logic ───────────────────────────────────────────────────────
 
-def _in_session(ts: pd.Timestamp) -> bool:
+def _in_session(ts: pd.Timestamp, asset_name: str | None = None) -> bool:
     t = ts.tz_convert("UTC").time() if ts.tz is not None else ts.time()
-    return SESSION_START_UTC <= t <= SESSION_END_UTC
+    start, end = SESSION_WINDOWS.get((asset_name or "").upper(),
+                                    SESSION_WINDOWS["DEFAULT"])
+    return start <= t <= end
 
 
-def _evaluate_frame(df: pd.DataFrame) -> StrategyResult:
+def _classify_vol(atr_pct: float) -> str:
+    """LOW < 0.05%, NORMAL 0.05–0.15%, HIGH > 0.15% (sobre o preço)."""
+    if atr_pct < 0.0005:
+        return "LOW"
+    if atr_pct > 0.0015:
+        return "HIGH"
+    return "NORMAL"
+
+
+def _atr_mult_for(regime: str) -> float:
+    return {
+        "LOW":    ATR_MULT_LOW,
+        "NORMAL": ATR_MULT_NORMAL,
+        "HIGH":   ATR_MULT_HIGH,
+    }.get(regime, ATR_MULT_NORMAL)
+
+
+def _evaluate_frame(df: pd.DataFrame,
+                    asset_name: str | None = None,
+                    m15_trend: str | None = None) -> StrategyResult:
     res = StrategyResult()
     if len(df) < max(EMA_SLOW, MACD_SLOW) + 5:
         res.reasons.append("histórico insuficiente para indicadores")
@@ -285,8 +364,8 @@ def _evaluate_frame(df: pd.DataFrame) -> StrategyResult:
 
     res.entry = px
 
-    # Anti-overtrade: filtro de sessão. Fora da janela US, recusa o ciclo.
-    if not _in_session(last_ts):
+    # Anti-overtrade: filtro de sessão (per-asset). Fora da janela, recusa.
+    if not _in_session(last_ts, asset_name):
         res.reasons.append(f"fora da sessão NY (bar {last_ts.strftime('%H:%M UTC')})")
         return res
 
@@ -299,6 +378,15 @@ def _evaluate_frame(df: pd.DataFrame) -> StrategyResult:
 
     direction = "COMPRA" if trend_up else "VENDA"
 
+    # Conflu M15: rejeita se M15 contradiz a direção do M5. FLAT/None passam.
+    res.m15_trend = m15_trend
+    if m15_trend == "UP" and direction == "VENDA":
+        res.reasons.append("M15 em alta contradiz VENDA M5")
+        return res
+    if m15_trend == "DOWN" and direction == "COMPRA":
+        res.reasons.append("M15 em baixa contradiz COMPRA M5")
+        return res
+
     # Squeeze: pontua maior se acabou de soltar (bar atual off, anterior on).
     sqz_released = bool(sqz_off.iloc[i] and (i - 1 >= -len(df)) and sqz_on.iloc[i - 1])
     sqz_active   = bool(sqz_on.iloc[i])
@@ -306,20 +394,25 @@ def _evaluate_frame(df: pd.DataFrame) -> StrategyResult:
     # Momentum: MACD acima do sinal para COMPRA, abaixo para VENDA.
     macd_aligned = (macd_v > sig_v) if direction == "COMPRA" else (macd_v < sig_v)
 
-    # RSI: janela favorável (não exausto).
+    # RSI: janela favorável (não exausto, não exausto).
     if direction == "COMPRA":
         rsi_ok = 45.0 <= r <= 70.0
+        rsi_mid = 45.0 <= r <= 60.0   # zona "limpa" p/ pullback (não exausto)
     else:
         rsi_ok = 30.0 <= r <= 55.0
+        rsi_mid = 40.0 <= r <= 55.0
 
-    # Pullback opcional: preço perto da EMA 21 (dentro de 0.4 ATR).
+    # Pullback: preço perto da EMA 21 (dentro de 0.4 ATR) E RSI em zona mid.
+    # Sem o filtro RSI, "pullback" pega tanto reversões saudáveis quanto
+    # exaustões — adicionar rsi_mid corta as exaustões.
     if atr_v > 0:
-        pullback_ok = abs(px - ep) <= 0.4 * atr_v
+        pullback_ok = abs(px - ep) <= 0.4 * atr_v and rsi_mid
     else:
         pullback_ok = False
 
-    # Volume acima da média.
+    # Volume acima da média. spike = vol >= 1.5× MA20 (catalisador real).
     vol_ok = vol_ma_v > 0 and vol_v >= vol_ma_v
+    vol_spike = vol_ma_v > 0 and vol_v >= 1.5 * vol_ma_v
 
     # VWAP: preço do lado certo. None → indisponível, não pontua nem entra no
     # filtro hard (preferimos a ausência de evidência a evidência fabricada).
@@ -347,8 +440,14 @@ def _evaluate_frame(df: pd.DataFrame) -> StrategyResult:
         reasons.append(f"separação EMA {dist_atr:.2f} ATR")
 
     if sqz_released:
-        score += 20
-        reasons.append("squeeze BB/KC acabou de soltar")
+        if vol_spike:
+            score += 20
+            reasons.append("squeeze BB/KC soltou COM volume (catalisador)")
+        else:
+            # Squeeze release sem volume é fraco — pontua menos para não
+            # mascarar uma quebra "de papel".
+            score += 8
+            reasons.append("squeeze BB/KC soltou SEM volume — atenção")
     elif not sqz_active:
         score += 8
         reasons.append("squeeze já liberado")
@@ -385,30 +484,59 @@ def _evaluate_frame(df: pd.DataFrame) -> StrategyResult:
     else:
         reasons.append("VWAP indisponível")
 
+    # Bônus de conflu M15: quando M15 confirma a direção, +10 pts.
+    if (m15_trend == "UP" and direction == "COMPRA") or \
+       (m15_trend == "DOWN" and direction == "VENDA"):
+        score += 10
+        reasons.append(f"conflu M15 alinhada ({m15_trend})")
+    elif m15_trend == "FLAT":
+        reasons.append("M15 lateral — sem conflu")
+    elif m15_trend is None:
+        reasons.append("M15 indisponível")
+
+    # Regime de volatilidade — registra antes do score min para análise.
+    atr_pct = (atr_v / px) if (atr_v > 0 and px > 0) else 0.0
+    vol_regime = _classify_vol(atr_pct)
+    res.atr_pct = round(atr_pct, 6)
+    res.vol_regime = vol_regime
+
     score = max(0, min(100, score))
     res.score = score
     res.reasons = reasons
 
-    # Filtros de qualidade hard: sem momentum AND VWAP contrária explicitamente.
-    # VWAP indisponível (None) NÃO dispara o filtro — falta de evidência só
-    # custa pontos, não derruba o sinal.
+    # ── Filtros de qualidade hard ────────────────────────────────────────
+    # 1) Sem momentum E VWAP contrária → descarta (filtro original).
     if (not macd_aligned) and (vwap_ok is False):
         res.signal = "NEUTRO"
         reasons.append("descartado: sem momentum e contra VWAP")
         return res
+    # 2) Sem momentum E RSI fora da zona → descarta (novo).
+    if (not macd_aligned) and (not rsi_ok):
+        res.signal = "NEUTRO"
+        reasons.append("descartado: sem momentum e RSI fora da zona")
+        return res
+    # 3) Tendência fraca E sem catalisador (squeeze) → descarta (novo).
+    if (not trend_strong) and (not sqz_released):
+        res.signal = "NEUTRO"
+        reasons.append("descartado: tendência fraca sem catalisador (sqz)")
+        return res
 
-    if score < SCORE_MIN:
+    # Score mínimo: per-asset se conhecido, senão SCORE_MIN global.
+    score_floor = ASSET_SCORE_MIN.get((asset_name or "").upper(), SCORE_MIN)
+    if score < score_floor:
+        reasons.append(f"score {score} < mínimo {score_floor}")
         res.signal = "NEUTRO"
         return res
 
     res.signal = direction
 
-    # ── Stops via ATR ─────────────────────────────────────────────────────
+    # ── Stops via ATR adaptativo ─────────────────────────────────────────
     if atr_v <= 0:
         # fallback: 0.15% do preço — mesmo piso do signal_bot original.
         risk = max(px * 0.0015, 1e-6)
     else:
-        risk = ATR_STOP_MULT * atr_v
+        risk = _atr_mult_for(vol_regime) * atr_v
+        reasons.append(f"stop {_atr_mult_for(vol_regime):.1f}×ATR (regime {vol_regime}, atr_pct {atr_pct*100:.3f}%)")
 
     if direction == "COMPRA":
         res.stop = px - risk
@@ -424,13 +552,17 @@ def _evaluate_frame(df: pd.DataFrame) -> StrategyResult:
 
 # ─── Public API ───────────────────────────────────────────────────────────
 
-def evaluate_strategy(symbol: str, exchange: str = "", screener: str = "") -> dict:
+def evaluate_strategy(symbol: str, exchange: str = "", screener: str = "",
+                      asset_name: str | None = None) -> dict:
     """Run the Pine strategy on the most recent M5 candles for ``symbol``.
 
     ``exchange`` and ``screener`` are accepted for parity with the
     tradingview_ta call signature but only ``symbol`` is used: candles come
     from yfinance because tradingview_ta only exposes the latest value of
     each indicator.
+
+    ``asset_name`` (US100/US500/US30) seleciona janela de sessão e score
+    mínimo per-asset. Se omitido, default = US500/US30 (mais permissivo).
     """
     res = StrategyResult()
     if yf is None:
@@ -444,8 +576,14 @@ def evaluate_strategy(symbol: str, exchange: str = "", screener: str = "") -> di
         res.reasons.append(f"sem candles M5 para {symbol}")
         return res.as_dict()
 
+    # Conflu M15 — best-effort. Falha aqui é tolerada (vira "sem conflu").
     try:
-        res = _evaluate_frame(df)
+        m15_trend = _m15_trend(symbol)
+    except Exception:
+        m15_trend = None
+
+    try:
+        res = _evaluate_frame(df, asset_name=asset_name, m15_trend=m15_trend)
     except Exception as e:  # pragma: no cover — defensivo
         res = StrategyResult()
         res.error = True
