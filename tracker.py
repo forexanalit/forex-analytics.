@@ -21,6 +21,16 @@ from tradingview_ta import TA_Handler, Interval
 
 from signal_bot import ASSETS, _C, _log, info, ok, warn, err, debug
 
+# yfinance é usado para puxar OHLC do candle M5 corrente, e assim detectar
+# wicks (high/low) que o TradingView só expõe via close. Quando o yfinance
+# falha, caímos para o close da TradingView (perda de fidelidade aceita).
+try:
+    from strategy_engine import _fetch_candles as _yf_fetch_candles
+    from strategy_engine import _yf_ticker as _yf_ticker
+except Exception:  # pragma: no cover
+    _yf_fetch_candles = None
+    _yf_ticker = None
+
 
 # ─── Config ────────────────────────────────────────────────────────────────
 
@@ -43,11 +53,19 @@ def closed(m):   _log("CLOSE", m, _C.MAGENTA + _C.BOLD)
 # ─── DB migration ──────────────────────────────────────────────────────────
 
 NEW_COLUMNS = [
-    ("status",       "TEXT DEFAULT 'OPEN'"),
-    ("result_price", "REAL"),
-    ("result_time",  "TEXT"),
-    ("pnl_percent",  "REAL"),
-    ("tp1_hit",      "INTEGER DEFAULT 0"),
+    ("status",            "TEXT DEFAULT 'OPEN'"),
+    ("result_price",      "REAL"),
+    ("result_time",       "TEXT"),
+    ("pnl_percent",       "REAL"),
+    ("tp1_hit",           "INTEGER DEFAULT 0"),
+    ("resolution_source", "TEXT"),   # wick_low | wick_high | close | expiry
+    ("m15_trend",         "TEXT"),
+    ("vol_regime",        "TEXT"),
+    ("atr_pct",           "REAL"),
+    ("pine_score",        "INTEGER"),
+    ("news_blackout_active", "INTEGER DEFAULT 0"),
+    ("sentiment_score_at_signal", "INTEGER"),
+    ("individual_confs_json", "TEXT"),
 ]
 
 
@@ -103,6 +121,31 @@ def fetch_price(src: dict) -> float | None:
                 continue
             warn(f"fetch_price {src['exchange']}:{src['symbol']} falhou: {str(e)[:140]}")
             return None
+
+
+def fetch_ohlc_yf(symbol: str, bars: int = 6) -> tuple[float, float, float] | None:
+    """Retorna (high, low, close) dos últimos ``bars`` candles M5 via yfinance.
+
+    Usado para detectar wicks que furam stop/TP entre polls do tracker.
+    Retorna None em falha. ``high`` é o maior high da janela, ``low`` o
+    menor low — assim cobrimos a janela inteira desde o último ciclo.
+    """
+    if _yf_fetch_candles is None:
+        return None
+    try:
+        df = _yf_fetch_candles(symbol, lookback=bars, interval="5m", period="2d")
+    except Exception as e:
+        debug(f"yfinance OHLC falhou ({symbol}): {e}")
+        return None
+    if df is None or df.empty:
+        return None
+    try:
+        hi = float(df["High"].max())
+        lo = float(df["Low"].min())
+        cl = float(df["Close"].iloc[-1])
+    except (TypeError, ValueError, KeyError):
+        return None
+    return hi, lo, cl
 
 
 def _asset_sources(asset_name: str) -> list[dict]:
@@ -205,37 +248,43 @@ def validate_levels(sig: dict) -> str | None:
     return None
 
 
-def resolve_signal(sig: dict, price: float, now: datetime) -> tuple[str | None, bool]:
-    """Return (new_status_or_None, tp1_hit_flag).
+def resolve_signal(sig: dict, ohlc: tuple[float, float, float],
+                   now: datetime) -> tuple[str | None, bool, str | None]:
+    """Return (new_status_or_None, tp1_hit_flag, resolution_source).
 
-    new_status_or_None=None → permanece OPEN (mas tp1_hit pode ter mudado).
-    Expiração tem prioridade sobre stop/TP no mesmo ciclo: se já passou de
-    EXPIRY_HOURS, fecha como EXPIRED ao preço atual.
+    ``ohlc`` é (high, low, close). Quando os wicks da janela furam stop
+    e TP no mesmo ciclo, usa a regra conservadora: stop wins (porque
+    intra-bar não sabemos a ordem dos toques).
+
+    resolution_source: "wick_high" / "wick_low" / "close" / "expiry".
     """
     direction = sig["direction"]
     entry, stop, tp1, tp2 = sig["entry"], sig["stop"], sig["tp1"], sig["tp2"]
     tp1_hit = bool(sig.get("tp1_hit"))
+    hi, lo, cl = ohlc
 
     opened = _parse_opened(sig["timestamp"], now)
     if opened is not None and now - opened >= timedelta(hours=EXPIRY_HOURS):
-        return "EXPIRED", tp1_hit
+        return "EXPIRED", tp1_hit, "expiry"
 
     if direction == "COMPRA":
-        if price <= stop:
-            return "STOPPED", tp1_hit
-        if price >= tp2:
-            return "TP2", True
-        if price >= tp1 and not tp1_hit:
+        # Wick para baixo bate stop primeiro (conservador).
+        if lo <= stop:
+            return "STOPPED", tp1_hit, "wick_low"
+        if hi >= tp2:
+            return "TP2", True, "wick_high"
+        if hi >= tp1 and not tp1_hit:
             tp1_hit = True
     else:  # VENDA
-        if price >= stop:
-            return "STOPPED", tp1_hit
-        if price <= tp2:
-            return "TP2", True
-        if price <= tp1 and not tp1_hit:
+        # Wick para cima bate stop primeiro.
+        if hi >= stop:
+            return "STOPPED", tp1_hit, "wick_high"
+        if lo <= tp2:
+            return "TP2", True, "wick_low"
+        if lo <= tp1 and not tp1_hit:
             tp1_hit = True
 
-    return None, tp1_hit
+    return None, tp1_hit, None
 
 
 # ─── Cycle ─────────────────────────────────────────────────────────────────
@@ -269,31 +318,54 @@ def process_open_signals(conn: sqlite3.Connection) -> None:
             continue
 
         src = _source_for(sig["asset"], sig["source"] or "")
-        price = fetch_asset_price(sig["asset"], src, price_cache)
-        if price is None:
-            warn(f"#{sig['id']} {sig['asset']}: sem preço de nenhuma fonte, mantendo OPEN")
-            continue
+        # Tenta OHLC via yfinance (detecta wicks). Fallback: close via TV.
+        ohlc = None
+        if _yf_ticker is not None and src:
+            ohlc = fetch_ohlc_yf(src["symbol"])
+        if ohlc is None:
+            price = fetch_asset_price(sig["asset"], src, price_cache)
+            if price is None:
+                warn(f"#{sig['id']} {sig['asset']}: sem preço de nenhuma fonte, mantendo OPEN")
+                continue
+            ohlc = (price, price, price)
+            resolution_default = "close"
+        else:
+            resolution_default = "wick"
 
-        new_status, tp1_hit = resolve_signal(sig, price, now)
-        pnl = calc_pnl(sig["direction"], sig["entry"], price)
+        hi, lo, cl = ohlc
+        new_status, tp1_hit, resolution_source = resolve_signal(sig, ohlc, now)
+        # PnL é calculado contra o close (preço onde o tracker pegou).
+        pnl = calc_pnl(sig["direction"], sig["entry"], cl)
         if pnl is None:
             warn(f"#{sig['id']} {sig['asset']}: entry inválido ({sig['entry']!r}), pulando")
             continue
+        # Quando fechou STOPPED/TP2 por wick, PnL precisa refletir o nível
+        # do gatilho — não o close — para não subdimensionar a perda.
+        if new_status == "STOPPED":
+            trigger_price = sig["stop"]
+            pnl = calc_pnl(sig["direction"], sig["entry"], trigger_price) or pnl
+        elif new_status == "TP2":
+            trigger_price = sig["tp2"]
+            pnl = calc_pnl(sig["direction"], sig["entry"], trigger_price) or pnl
+        else:
+            trigger_price = cl
 
         if new_status:
             cur = conn.execute(
                 "UPDATE signals SET status=?, result_price=?, result_time=?, "
-                "pnl_percent=?, tp1_hit=? WHERE id=? AND status='OPEN'",
-                (new_status, price, now.replace(microsecond=0).isoformat(),
-                 round(pnl, 4), int(tp1_hit), sig["id"]),
+                "pnl_percent=?, tp1_hit=?, resolution_source=? "
+                "WHERE id=? AND status='OPEN'",
+                (new_status, trigger_price, now.replace(microsecond=0).isoformat(),
+                 round(pnl, 4), int(tp1_hit),
+                 resolution_source or resolution_default, sig["id"]),
             )
             conn.commit()
             if cur.rowcount == 0:
                 warn(f"#{sig['id']} {sig['asset']}: já fechado por outro processo, pulando notificação")
                 continue
             closed(f"#{sig['id']} {sig['asset']} {sig['direction']} → {new_status} "
-                   f"@ {price:.2f} ({pnl:+.2f}%)")
-            send_telegram(format_close(sig, new_status, price, pnl))
+                   f"@ {trigger_price:.2f} ({pnl:+.2f}%) [{resolution_source}]")
+            send_telegram(format_close(sig, new_status, trigger_price, pnl))
         else:
             if tp1_hit != sig["tp1_hit"]:
                 cur = conn.execute(
@@ -312,7 +384,7 @@ def process_open_signals(conn: sqlite3.Connection) -> None:
                 )
                 conn.commit()
                 debug(f"#{sig['id']} {sig['asset']} {sig['direction']}: "
-                      f"@ {price:.2f} ({pnl:+.2f}%) — OPEN")
+                      f"@ {cl:.2f} ({pnl:+.2f}%) — OPEN")
 
 
 def main() -> int:
