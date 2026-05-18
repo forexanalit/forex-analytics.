@@ -1,0 +1,5 @@
+{"debug":"Starting connection with timeout of 30000ms","timestamp":"2026-05-18T17:01:17.539Z","sessionId":"86d63b4e-12bf-4039-b634-2774c16c1d13","cwd":"/root"}
+{"debug":"Successfully connected (transport: stdio) in 2658ms","timestamp":"2026-05-18T17:01:20.190Z","sessionId":"86d63b4e-12bf-4039-b634-2774c16c1d13","cwd":"/root"}
+{"debug":"Connection established with capabilities: {\"hasTools\":true,\"hasPrompts\":false,\"hasResources\":false,\"hasResourceSubscribe\":false,\"serverVersion\":{\"name\":\"codex-mcp-server\",\"title\":\"Codex\",\"version\":\"0.130.0\"}}","timestamp":"2026-05-18T17:01:20.190Z","sessionId":"86d63b4e-12bf-4039-b634-2774c16c1d13","cwd":"/root"}
+{"debug":"Channel notifications skipped: server did not declare claude/channel capability","timestamp":"2026-05-18T17:01:20.332Z","sessionId":"86d63b4e-12bf-4039-b634-2774c16c1d13","cwd":"/root"}
+{"debug":"Channel notifications skipped: server did not declare claude/channel capability","timestamp":"2026-05-18T17:01:59.251Z","sessionId":"102bcf8d-2145-4e67-b890-0be5cfd6ee6f","cwd":"/root"}

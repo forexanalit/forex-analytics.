@@ -1,0 +1,10 @@
+{"debug":"Starting connection with timeout of 30000ms","timestamp":"2026-05-17T02:47:16.428Z","sessionId":"9ca4ec65-119a-4b0a-8883-eebb924c77cd","cwd":"/root"}
+{"debug":"Successfully connected (transport: stdio) in 4912ms","timestamp":"2026-05-17T02:47:21.335Z","sessionId":"9ca4ec65-119a-4b0a-8883-eebb924c77cd","cwd":"/root"}
+{"debug":"Connection established with capabilities: {\"hasTools\":true,\"hasPrompts\":false,\"hasResources\":false,\"hasResourceSubscribe\":false,\"serverVersion\":{\"name\":\"codex-mcp-server\",\"title\":\"Codex\",\"version\":\"0.130.0\"}}","timestamp":"2026-05-17T02:47:21.335Z","sessionId":"9ca4ec65-119a-4b0a-8883-eebb924c77cd","cwd":"/root"}
+{"debug":"Channel notifications skipped: server did not declare claude/channel capability","timestamp":"2026-05-17T02:47:21.498Z","sessionId":"9ca4ec65-119a-4b0a-8883-eebb924c77cd","cwd":"/root"}
+{"debug":"Calling MCP tool: codex","timestamp":"2026-05-17T02:57:10.156Z","sessionId":"9ca4ec65-119a-4b0a-8883-eebb924c77cd","cwd":"/root"}
+{"debug":"Tool 'codex' still running (30s elapsed)","timestamp":"2026-05-17T02:57:40.166Z","sessionId":"9ca4ec65-119a-4b0a-8883-eebb924c77cd","cwd":"/root"}
+{"debug":"Tool 'codex' completed successfully in 48s","timestamp":"2026-05-17T02:57:58.870Z","sessionId":"9ca4ec65-119a-4b0a-8883-eebb924c77cd","cwd":"/root"}
+{"debug":"Calling MCP tool: codex","timestamp":"2026-05-17T02:59:25.219Z","sessionId":"9ca4ec65-119a-4b0a-8883-eebb924c77cd","cwd":"/root"}
+{"debug":"Tool 'codex' still running (30s elapsed)","timestamp":"2026-05-17T02:59:55.219Z","sessionId":"9ca4ec65-119a-4b0a-8883-eebb924c77cd","cwd":"/root"}
+{"debug":"Tool 'codex' completed successfully in 40s","timestamp":"2026-05-17T03:00:05.318Z","sessionId":"9ca4ec65-119a-4b0a-8883-eebb924c77cd","cwd":"/root"}

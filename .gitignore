@@ -1,0 +1,14 @@
+*.db
+*.log
+__pycache__/
+.gemini/
+.claude/
+.codex/
+.config/
+.local/
+.npm/
+.ssh/
+.bash_history
+.bashrc
+.profile
+_send_fake_signal.py

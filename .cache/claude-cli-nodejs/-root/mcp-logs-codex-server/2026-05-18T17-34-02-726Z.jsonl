@@ -1,0 +1,7 @@
+{"debug":"Starting connection with timeout of 30000ms","timestamp":"2026-05-18T17:34:04.651Z","sessionId":"5aef6ef8-2306-4576-8cf9-563292352520","cwd":"/root"}
+{"debug":"Successfully connected (transport: stdio) in 2930ms","timestamp":"2026-05-18T17:34:07.574Z","sessionId":"5aef6ef8-2306-4576-8cf9-563292352520","cwd":"/root"}
+{"debug":"Connection established with capabilities: {\"hasTools\":true,\"hasPrompts\":false,\"hasResources\":false,\"hasResourceSubscribe\":false,\"serverVersion\":{\"name\":\"codex-mcp-server\",\"title\":\"Codex\",\"version\":\"0.130.0\"}}","timestamp":"2026-05-18T17:34:07.574Z","sessionId":"5aef6ef8-2306-4576-8cf9-563292352520","cwd":"/root"}
+{"debug":"Channel notifications skipped: server did not declare claude/channel capability","timestamp":"2026-05-18T17:34:07.612Z","sessionId":"5aef6ef8-2306-4576-8cf9-563292352520","cwd":"/root"}
+{"debug":"Calling MCP tool: codex","timestamp":"2026-05-18T17:41:08.145Z","sessionId":"5aef6ef8-2306-4576-8cf9-563292352520","cwd":"/root"}
+{"error":"You've hit your usage limit. Upgrade to Plus to continue using Codex (https://chatgpt.com/explore/plus), or try again at May 20th, 2026 3:00 AM.","timestamp":"2026-05-18T17:41:17.100Z","sessionId":"5aef6ef8-2306-4576-8cf9-563292352520","cwd":"/root"}
+{"debug":"Tool 'codex' failed after 8s: You've hit your usage limit. Upgrade to Plus to continue using Codex (https://chatgpt.com/explore/plus), or try again at May 20th, 2026 3:00 AM.","timestamp":"2026-05-18T17:41:17.103Z","sessionId":"5aef6ef8-2306-4576-8cf9-563292352520","cwd":"/root"}

@@ -1,0 +1,11 @@
+{"debug":"Starting connection with timeout of 30000ms","timestamp":"2026-05-18T02:17:29.297Z","sessionId":"102bcf8d-2145-4e67-b890-0be5cfd6ee6f","cwd":"/root"}
+{"error":"Server stderr: /root/gemini_mcp.py:2: FutureWarning: \n\nAll support for the `google.generativeai` package has ended. It will no longer be receiving \nupdates or bug fixes. Please switch to the `google.genai` package as soon as possible.\nSee README for more details:\n\nhttps://github.com/google-gemini/deprecated-generative-ai-python/blob/main/README.md\n\n  import google.generativeai as genai\n","timestamp":"2026-05-18T02:17:35.249Z","sessionId":"102bcf8d-2145-4e67-b890-0be5cfd6ee6f","cwd":"/root"}
+{"debug":"Successfully connected (transport: stdio) in 5953ms","timestamp":"2026-05-18T02:17:35.249Z","sessionId":"102bcf8d-2145-4e67-b890-0be5cfd6ee6f","cwd":"/root"}
+{"debug":"Connection established with capabilities: {\"hasTools\":true,\"hasPrompts\":true,\"hasResources\":true,\"hasResourceSubscribe\":false,\"serverVersion\":{\"name\":\"gemini-server\",\"version\":\"1.27.1\"}}","timestamp":"2026-05-18T02:17:35.249Z","sessionId":"102bcf8d-2145-4e67-b890-0be5cfd6ee6f","cwd":"/root"}
+{"debug":"Channel notifications skipped: server did not declare claude/channel capability","timestamp":"2026-05-18T02:17:35.276Z","sessionId":"102bcf8d-2145-4e67-b890-0be5cfd6ee6f","cwd":"/root"}
+{"debug":"Calling MCP tool: ask_gemini","timestamp":"2026-05-18T02:18:52.834Z","sessionId":"102bcf8d-2145-4e67-b890-0be5cfd6ee6f","cwd":"/root"}
+{"debug":"Tool 'ask_gemini' still running (30s elapsed)","timestamp":"2026-05-18T02:19:22.871Z","sessionId":"102bcf8d-2145-4e67-b890-0be5cfd6ee6f","cwd":"/root"}
+{"debug":"Tool 'ask_gemini' completed successfully in 30s","timestamp":"2026-05-18T02:19:23.081Z","sessionId":"102bcf8d-2145-4e67-b890-0be5cfd6ee6f","cwd":"/root"}
+{"debug":"Calling MCP tool: ask_gemini","timestamp":"2026-05-18T02:20:18.619Z","sessionId":"102bcf8d-2145-4e67-b890-0be5cfd6ee6f","cwd":"/root"}
+{"debug":"Tool 'ask_gemini' still running (30s elapsed)","timestamp":"2026-05-18T02:20:48.632Z","sessionId":"102bcf8d-2145-4e67-b890-0be5cfd6ee6f","cwd":"/root"}
+{"debug":"Tool 'ask_gemini' completed successfully in 50s","timestamp":"2026-05-18T02:21:09.449Z","sessionId":"102bcf8d-2145-4e67-b890-0be5cfd6ee6f","cwd":"/root"}

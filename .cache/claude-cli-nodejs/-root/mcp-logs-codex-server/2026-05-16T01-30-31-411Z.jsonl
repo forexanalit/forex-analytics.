@@ -1,0 +1,14 @@
+{"debug":"Starting connection with timeout of 30000ms","timestamp":"2026-05-16T01:30:34.701Z","sessionId":"f762881a-c4c8-4831-9141-75c4bb93282f","cwd":"/root"}
+{"debug":"Successfully connected (transport: stdio) in 2103ms","timestamp":"2026-05-16T01:30:36.797Z","sessionId":"f762881a-c4c8-4831-9141-75c4bb93282f","cwd":"/root"}
+{"debug":"Connection established with capabilities: {\"hasTools\":true,\"hasPrompts\":false,\"hasResources\":false,\"hasResourceSubscribe\":false,\"serverVersion\":{\"name\":\"codex-mcp-server\",\"title\":\"Codex\",\"version\":\"0.130.0\"}}","timestamp":"2026-05-16T01:30:36.797Z","sessionId":"f762881a-c4c8-4831-9141-75c4bb93282f","cwd":"/root"}
+{"debug":"Channel notifications skipped: server did not declare claude/channel capability","timestamp":"2026-05-16T01:30:36.836Z","sessionId":"f762881a-c4c8-4831-9141-75c4bb93282f","cwd":"/root"}
+{"debug":"Calling MCP tool: codex","timestamp":"2026-05-16T01:31:24.648Z","sessionId":"f762881a-c4c8-4831-9141-75c4bb93282f","cwd":"/root"}
+{"debug":"Tool 'codex' still running (30s elapsed)","timestamp":"2026-05-16T01:31:54.649Z","sessionId":"f762881a-c4c8-4831-9141-75c4bb93282f","cwd":"/root"}
+{"debug":"Tool 'codex' still running (60s elapsed)","timestamp":"2026-05-16T01:32:24.655Z","sessionId":"f762881a-c4c8-4831-9141-75c4bb93282f","cwd":"/root"}
+{"debug":"Tool 'codex' completed successfully in 1m 21s","timestamp":"2026-05-16T01:32:46.215Z","sessionId":"f762881a-c4c8-4831-9141-75c4bb93282f","cwd":"/root"}
+{"debug":"Calling MCP tool: codex","timestamp":"2026-05-16T01:32:59.019Z","sessionId":"f762881a-c4c8-4831-9141-75c4bb93282f","cwd":"/root"}
+{"debug":"Tool 'codex' completed successfully in 29s","timestamp":"2026-05-16T01:33:28.636Z","sessionId":"f762881a-c4c8-4831-9141-75c4bb93282f","cwd":"/root"}
+{"debug":"Calling MCP tool: codex","timestamp":"2026-05-16T01:39:42.811Z","sessionId":"f762881a-c4c8-4831-9141-75c4bb93282f","cwd":"/root"}
+{"debug":"Tool 'codex' still running (30s elapsed)","timestamp":"2026-05-16T01:40:12.814Z","sessionId":"f762881a-c4c8-4831-9141-75c4bb93282f","cwd":"/root"}
+{"debug":"Tool 'codex' still running (60s elapsed)","timestamp":"2026-05-16T01:40:42.815Z","sessionId":"f762881a-c4c8-4831-9141-75c4bb93282f","cwd":"/root"}
+{"debug":"Tool 'codex' completed successfully in 1m 20s","timestamp":"2026-05-16T01:41:03.430Z","sessionId":"f762881a-c4c8-4831-9141-75c4bb93282f","cwd":"/root"}

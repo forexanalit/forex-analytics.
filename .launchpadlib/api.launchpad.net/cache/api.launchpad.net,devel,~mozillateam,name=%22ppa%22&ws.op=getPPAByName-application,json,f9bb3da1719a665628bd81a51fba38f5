@@ -1,0 +1,22 @@
+status: 200
+date: Sat, 16 May 2026 00:12:45 GMT
+server: gunicorn
+x-powered-by: Zope (www.zope.org), Python (www.python.org)
+content-security-policy: frame-ancestors 'self';
+content-type: application/json
+strict-transport-security: max-age=15552000
+vary: Accept,Accept-Encoding
+x-content-type-options: nosniff
+x-frame-options: SAMEORIGIN
+x-launchpad-revision: 21e17fefcf122f18da93c143f29f40ba940e464c
+x-lazr-notifications: []
+x-xss-protection: 1; mode=block
+x-vcs-revision: 21e17fefcf122f18da93c143f29f40ba940e464c
+x-request-id: f482be1d-bfeb-4f3b-8247-93d227f97649
+content-length: 3198
+-content-encoding: gzip
+content-location: https://api.launchpad.net/devel/~mozillateam?name=%22ppa%22&ws.op=getPPAByName
+-varied-accept: application/json
+-varied-accept-encoding: gzip, deflate
+
+{"self_link": "https://api.launchpad.net/devel/~mozillateam/+archive/ubuntu/ppa", "web_link": "https://launchpad.net/~mozillateam/+archive/ubuntu/ppa", "resource_type_link": "https://api.launchpad.net/devel/#archive", "translations_usage": "Not Applicable", "bug_reporting_guidelines": null, "content_templates": null, "bug_reported_acknowledgement": null, "official_bug_tags": ["a11y", "appstream", "bionic", "bisect-done", "bitesize", "block-proposed", "block-proposed-focal", "block-proposed-jammy", "block-proposed-noble", "block-proposed-oracular", "cherry-pick", "community-security", "desktop-file", "dist-upgrade", "fixed-upstream", "focal", "ftbfs", "hw-specific", "iso-testing", "jammy", "kernel-bug", "manpage", "metabug", "multiarch", "multigpu", "multimonitor", "needs-bisect", "needs-design", "needs-packaging", "needs-reassignment", "noble", "nvidia", "package-conflict", "packaging", "patch", "patch-accepted-debian", "patch-accepted-upstream", "patch-forwarded-debian", "patch-forwarded-upstream", "patch-needswork", "patch-rejected", "patch-rejected-debian", "patch-rejected-upstream", "performing-bisect", "qt4-removal", "questing", "regression-proposed", "regression-release", "regression-update", "resolute", "stonking", "string-fix", "suspend-resume", "systemd-boot", "testcase", "unmetdeps", "update-excuse", "upgrade-software-version", "verification-done-bionic", "verification-done-focal", "verification-done-jammy", "verification-done-noble", "verification-done-questing", "verification-done-resolute", "verification-failed-bionic", "verification-failed-jammy", "verification-needed-bionic", "verification-needed-focal", "verification-needed-jammy", "verification-needed-noble", "verification-needed-questing", "verification-needed-resolute", "wayland"], "webhooks_collection_link": "https://api.launchpad.net/devel/~mozillateam/+archive/ubuntu/ppa/webhooks", "owner_link": "https://api.launchpad.net/devel/~mozillateam", "name": "ppa", "displayname": "Firefox ESR and Thunderbird stable builds", "reference": "~mozillateam/ubuntu/ppa", "distribution_link": "https://api.launchpad.net/devel/ubuntu", "private": false, "suppress_subscription_notifications": false, "dependencies_collection_link": "https://api.launchpad.net/devel/~mozillateam/+archive/ubuntu/ppa/dependencies", "description": "Mozilla Team's Firefox stable + 140 ESR and Thunderbird 140 ESR builds\n\nSupport for Ubuntu 20.04 and later", "signing_key_fingerprint": "738BEB9321D1AAEC13EA9391AEBDF4819BE21867", "require_virtualized": true, "build_debug_symbols": true, "publish_debug_symbols": true, "permit_obsolete_series_uploads": false, "authorized_size": 81920, "status": "Active", "external_dependencies": null, "metadata_overrides": null, "processors_collection_link": "https://api.launchpad.net/devel/~mozillateam/+archive/ubuntu/ppa/processors", "enabled_restricted_processors_collection_link": "https://api.launchpad.net/devel/~mozillateam/+archive/ubuntu/ppa/enabled_restricted_processors", "publishing_method": "Local", "repository_format": "Debian", "publish": true, "relative_build_score": 0, "http_etag": "\"070016bc13e2397478f53ebe542fc0d8e4ae638d-dd53aefcf3990ffb80365c331de462be782d067b\""}

@@ -1,0 +1,4 @@
+{"debug":"Starting connection with timeout of 30000ms","timestamp":"2026-05-16T01:23:55.378Z","sessionId":"8c960ed0-1f6a-4910-8705-b7ebba33849e","cwd":"/root"}
+{"error":"Server stderr: error: unexpected argument '--mcp' found\n\n  tip: to pass '--mcp' as a value, use '-- --mcp'\n\nUsage: codex [OPTIONS] [PROMPT]\n       codex [OPTIONS] <COMMAND> [ARGS]\n\nFor more information, try '--help'.\n","timestamp":"2026-05-16T01:23:55.882Z","sessionId":"8c960ed0-1f6a-4910-8705-b7ebba33849e","cwd":"/root"}
+{"debug":"Connection failed after 510ms: MCP error -32000: Connection closed","timestamp":"2026-05-16T01:23:55.882Z","sessionId":"8c960ed0-1f6a-4910-8705-b7ebba33849e","cwd":"/root"}
+{"error":"Connection failed: MCP error -32000: Connection closed","timestamp":"2026-05-16T01:23:55.882Z","sessionId":"8c960ed0-1f6a-4910-8705-b7ebba33849e","cwd":"/root"}

@@ -1,0 +1,3 @@
+{"debug":"Starting connection with timeout of 30000ms","timestamp":"2026-05-16T02:01:04.108Z","sessionId":"7f59470e-2fa8-42d8-97f7-b7fa0e62329e","cwd":"/root"}
+{"debug":"Successfully connected (transport: stdio) in 534ms","timestamp":"2026-05-16T02:01:04.637Z","sessionId":"7f59470e-2fa8-42d8-97f7-b7fa0e62329e","cwd":"/root"}
+{"debug":"Connection established with capabilities: {\"hasTools\":true,\"hasPrompts\":false,\"hasResources\":false,\"hasResourceSubscribe\":false,\"serverVersion\":{\"name\":\"codex-mcp-server\",\"title\":\"Codex\",\"version\":\"0.130.0\"}}","timestamp":"2026-05-16T02:01:04.637Z","sessionId":"7f59470e-2fa8-42d8-97f7-b7fa0e62329e","cwd":"/root"}

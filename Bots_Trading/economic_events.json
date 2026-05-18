@@ -1,0 +1,28 @@
+{
+  "updated_at": "2026-05-18T19:40:17+00:00",
+  "source": "json",
+  "events": [
+    {
+      "id": "b029dfa9f802",
+      "name": "FOMC Meeting Minutes",
+      "datetime_utc": "2026-05-20T18:00:00+00:00",
+      "datetime_brt": "2026-05-20T15:00:00-03:00",
+      "impact": "High",
+      "country": "USD",
+      "forecast": "",
+      "previous": "",
+      "alerted": false
+    },
+    {
+      "id": "e46d229f4d69",
+      "name": "FOMC Meeting Minutes",
+      "datetime_utc": "2026-05-20T19:00:00+00:00",
+      "datetime_brt": "2026-05-20T16:00:00-03:00",
+      "impact": "High",
+      "country": "USD",
+      "forecast": "",
+      "previous": "",
+      "alerted": false
+    }
+  ]
+}

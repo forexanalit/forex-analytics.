@@ -1,0 +1,10 @@
+{"debug":"Starting connection with timeout of 30000ms","timestamp":"2026-05-17T02:47:16.440Z","sessionId":"9ca4ec65-119a-4b0a-8883-eebb924c77cd","cwd":"/root"}
+{"error":"Server stderr: /root/gemini_mcp.py:2: FutureWarning: \n\nAll support for the `google.generativeai` package has ended. It will no longer be receiving \nupdates or bug fixes. Please switch to the `google.genai` package as soon as possible.\nSee README for more details:\n\nhttps://github.com/google-gemini/deprecated-generative-ai-python/blob/main/README.md\n\n  import google.generativeai as genai\n","timestamp":"2026-05-17T02:47:31.530Z","sessionId":"9ca4ec65-119a-4b0a-8883-eebb924c77cd","cwd":"/root"}
+{"debug":"Successfully connected (transport: stdio) in 15092ms","timestamp":"2026-05-17T02:47:31.530Z","sessionId":"9ca4ec65-119a-4b0a-8883-eebb924c77cd","cwd":"/root"}
+{"debug":"Connection established with capabilities: {\"hasTools\":true,\"hasPrompts\":true,\"hasResources\":true,\"hasResourceSubscribe\":false,\"serverVersion\":{\"name\":\"gemini-server\",\"version\":\"1.27.1\"}}","timestamp":"2026-05-17T02:47:31.531Z","sessionId":"9ca4ec65-119a-4b0a-8883-eebb924c77cd","cwd":"/root"}
+{"debug":"Channel notifications skipped: server did not declare claude/channel capability","timestamp":"2026-05-17T02:47:31.623Z","sessionId":"9ca4ec65-119a-4b0a-8883-eebb924c77cd","cwd":"/root"}
+{"debug":"Calling MCP tool: ask_gemini","timestamp":"2026-05-17T02:57:58.902Z","sessionId":"9ca4ec65-119a-4b0a-8883-eebb924c77cd","cwd":"/root"}
+{"debug":"Tool 'ask_gemini' still running (30s elapsed)","timestamp":"2026-05-17T02:58:28.910Z","sessionId":"9ca4ec65-119a-4b0a-8883-eebb924c77cd","cwd":"/root"}
+{"debug":"Tool 'ask_gemini' completed successfully in 32s","timestamp":"2026-05-17T02:58:31.252Z","sessionId":"9ca4ec65-119a-4b0a-8883-eebb924c77cd","cwd":"/root"}
+{"debug":"Calling MCP tool: ask_gemini","timestamp":"2026-05-17T02:59:09.371Z","sessionId":"9ca4ec65-119a-4b0a-8883-eebb924c77cd","cwd":"/root"}
+{"debug":"Tool 'ask_gemini' completed successfully in 15s","timestamp":"2026-05-17T02:59:25.204Z","sessionId":"9ca4ec65-119a-4b0a-8883-eebb924c77cd","cwd":"/root"}
